@@ -18,4 +18,24 @@ Fontes: https://mtgjson.com/api/v5/AtomicCards.json.gz e https://mtgjson.com/api
 
 Licença do MTGJSON: https://mtgjson.com/license/ — veja [LICENSE-MTGJSON.txt](LICENSE-MTGJSON.txt).
 
+### Enriquecimento aditivo
+
+O conversor existente também pode gerar metadata.knowledge, sem alterar os
+campos legados de filtros/estatísticas. A representação preserva layout,
+subtipos estruturados, Oracle ID, estados de texto por face, valores de mana
+da carta e das faces separadamente, legalidades e proveniência quando disponível.
+Um valor por face ausente permanece null; não é copiado do valor total.
+Semântica por zona não é calculada. Dados antigos não permitem reconstruir a
+distinção entre texto ausente e texto legitimamente vazio.
+
+Na importação, o merge retém dados válidos quando os novos estão ausentes;
+externalId continua sendo o conflito do upsert e UUIDs são preservados.
+Metadata permanece JSONB: não há coluna, tabela ou migration nova. Mudança de
+fonte de enriquecimento é retida para revisão explícita, sem fusão automática.
+Se aparecer candidato de migração de mtgjson:hash para Oracle ID, o seed
+interrompe a transação para revisão, preservando UUIDs e associações; não faz
+fusão por nome nem cria uma segunda carta silenciosamente. Esse caso exige
+resolução explícita ou restauração do catálogo anterior antes de inicializar.
+Nenhuma carga nova ou alteração em banco foi executada na entrega da Fase 1.
+
 Magic: The Gathering é marca da Wizards of the Coast. DeckTrack não é afiliado nem endossado pela Wizards of the Coast.

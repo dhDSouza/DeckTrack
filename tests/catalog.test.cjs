@@ -29,16 +29,36 @@ test("invalid and duplicate catalog records are rejected before import", () => {
 test("seed uses one transaction and bounded upserts without replacing card UUIDs", async () => {
     const original = AppDataSource.transaction;
     let transactions = 0,
-        imported = 0;
+        imported = 0,
+        preserved = 0;
+    const preservedExternalId = snapshot.cards[0].externalId;
 
     AppDataSource.transaction = async (callback) => {
         transactions++;
         await callback({
             getRepository: () => ({
+                find: async (options) => {
+                    assert.ok(options.where.externalId.value.length <= 1000);
+                    assert.deepEqual(options.select, { externalId: true, metadata: true });
+                    return options.where.externalId.value.includes(preservedExternalId)
+                        ? [
+                              {
+                                  id: "existing-uuid",
+                                  externalId: preservedExternalId,
+                                  metadata: { customExistingMetadata: { preserved: true } }
+                              }
+                          ]
+                        : [];
+                },
                 upsert: async (cards, options) => {
                     assert.ok(cards.length <= 500);
                     assert.deepEqual(options, { conflictPaths: ["externalId"], skipUpdateIfNoValuesChanged: true });
                     assert.ok(cards.every((card) => !Object.hasOwn(card, "id")));
+                    const retained = cards.find((card) => card.externalId === preservedExternalId);
+                    if (retained) {
+                        assert.deepEqual(retained.metadata.customExistingMetadata, { preserved: true });
+                        preserved++;
+                    }
                     imported += cards.length;
                 }
             })
@@ -53,6 +73,31 @@ test("seed uses one transaction and bounded upserts without replacing card UUIDs
 
     assert.equal(transactions, 1);
     assert.equal(imported, snapshot.cards.length);
+    assert.equal(preserved, 1);
+});
+
+test("Oracle adoption never creates a second UUID or reassigns a legacy hash identity by name", async () => {
+    const { createHash } = require("node:crypto");
+    const original = AppDataSource.transaction;
+    const target = snapshot.cards.find((card) => card.externalId.startsWith("oracle:"));
+    const fallback = `mtgjson:${createHash("sha256").update(target.name).digest("hex")}`;
+    let upserts = 0;
+    AppDataSource.transaction = async (callback) =>
+        callback({
+            getRepository: () => ({
+                find: async ({ where }) =>
+                    where.externalId.value.includes(fallback) ? [{ externalId: fallback, metadata: {} }] : [],
+                upsert: async (cards) => {
+                    if (cards.some((card) => card.externalId === target.externalId)) upserts++;
+                }
+            })
+        });
+    try {
+        await assert.rejects(seedCatalog(), /identity migration requires review/);
+    } finally {
+        AppDataSource.transaction = original;
+    }
+    assert.equal(upserts, 0);
 });
 
 test("catalog search escapes wildcards and returns pagination metadata", async () => {

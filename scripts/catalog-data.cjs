@@ -1,7 +1,9 @@
 const { createHash } = require("node:crypto");
+const { fromMtgjson } = require("./catalog-knowledge.cjs");
 
-function buildCards(data) {
+function buildCards(data, provenance = null) {
     const cards = new Map();
+    const knowledgeInputs = new Map();
 
     for (const faces of Object.values(data)) {
         if (!Array.isArray(faces)) {
@@ -36,6 +38,9 @@ function buildCards(data) {
 
             const card = cards.get(externalId),
                 metadata = card.metadata;
+            const inputs = knowledgeInputs.get(externalId) ?? [];
+            inputs.push(face);
+            knowledgeInputs.set(externalId, inputs);
 
             for (const key of ["colors", "colorIdentity", "types", "keywords", "printings"]) {
                 metadata[key] = [...new Set([...metadata[key], ...(face[key] ?? [])])].sort();
@@ -69,6 +74,8 @@ function buildCards(data) {
             .filter(Boolean)
             .join(" // ");
         meta.manaValue = meta.faces[0]?.manaValue ?? null;
+        // Additive source semantics; do not silently change legacy display/filter calculations.
+        meta.knowledge = fromMtgjson(knowledgeInputs.get(card.externalId), provenance);
     }
 
     return [...cards.values()].sort((a, b) => a.name.localeCompare(b.name, "en"));

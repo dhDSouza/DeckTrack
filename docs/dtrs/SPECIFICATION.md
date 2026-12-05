@@ -39,12 +39,18 @@ atribuir suporte analítico; decks incompletos continuam permitidos.
 - Ausência é null. Array vazio explicitamente fornecido pode ser known_empty;
   faces vazias não atestam ausência de faces. Texto/custo vazio legado é unknown,
   pois o importador já perdeu a distinção entre vazio legítimo e ausente.
-  Campos agregados não substituem dados por face. Layout/subtipos permanecem null.
+  Campos agregados não substituem dados por face. Na Fase 1, metadata.knowledge
+  pode fornecer layout/subtipos, texto vazio conhecido e valores por face; dados
+  antigos permanecem desconhecidos onde a informação foi perdida. O valor da
+  carta enriquecido é fonte separado do valor legado usado na interface.
 - A completude é de campos transportados, não confiança de interpretação.
   Legalities é apenas dado bruto; não equivale à verificação de legalidade.
 - Entrada não é mutada; saídas não compartilham arrays/objetos de metadata.
 - Serialização rejeita undefined, números não finitos, BigInt, funções, ciclos,
-  símbolos e objetos especiais (por exemplo Date). DTOs são JSON simples.
+  símbolos e objetos especiais (por exemplo Date). Getters/toJSON não são
+  executados; propriedades não enumeráveis e extras em arrays são rejeitadas.
+  Testes entre projetos comprovam paridade para valores válidos e inválidos.
+  DTOs são JSON simples; contrato público 0.1.0 e hash preservados.
 
 ## Invariantes planejadas do núcleo
 
@@ -63,8 +69,9 @@ não fingem garantir intervalos numéricos. Não há configuração aprovada ou 
 de produção nesta entrega.
 
 Snapshots são referências versionadas com SHA-256, null quando indisponíveis.
-Manifestos futuros devem incluir origem, licença/pendência, data efetiva, versão
-de parser e hash. Resultado determinístico não contém timestamps voláteis.
+As ferramentas offline privadas da Fase 1 implementam manifestos com origem,
+licença/pendência, data efetiva, versão de parser e hash, com carga restrita a
+fixtures autorizadas. Resultado determinístico não contém timestamps voláteis.
 Versionamento de contrato é independente de versão do algoritmo e do prompt.
 
 ## Limites

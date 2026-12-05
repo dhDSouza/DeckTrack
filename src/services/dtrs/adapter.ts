@@ -1,7 +1,9 @@
+import { canonicalJson } from "./json";
+export { canonicalJson } from "./json";
 import { createHash } from "node:crypto";
 import type { CardMetadata } from "../../entities/Cards";
 import { CONTRACT_VERSION } from "./contracts";
-import type { CardInput, DeckInput, Json } from "./contracts";
+import type { CardInput, DeckInput } from "./contracts";
 
 type RawCard = { id: string; externalId: string | null; name: string; metadata: CardMetadata };
 export interface DeckSource {
@@ -22,17 +24,29 @@ function cardInput(card: RawCard): CardInput {
     if (!card.id.trim() || !card.name.trim()) throw new TypeError("Missing card identity");
     const m = card.metadata;
     // Legacy import defaults empty text/cost to ''. It cannot attest known-empty Oracle data.
-    const text = m.text || null;
-    const faces = (m.faces ?? [])
-        .map((face) => ({
-            id: face.side,
-            name: face.name,
-            typeLine: face.type || null,
-            text: face.text || null,
-            manaCost: face.manaCost || null,
-            manaValue: numeric(face.manaValue)
-        }))
-        .sort((a, b) => compare(a.id, b.id));
+    const k = m.knowledge;
+    const text = k ? k.text : m.text || null;
+    const faces = k
+        ? k.faces
+              .map((face) => ({
+                  id: face.id,
+                  name: face.name,
+                  typeLine: face.typeLine,
+                  text: face.text,
+                  manaCost: face.manaCost,
+                  manaValue: numeric(face.manaValue)
+              }))
+              .sort((a, b) => compare(a.id, b.id))
+        : (m.faces ?? [])
+              .map((face) => ({
+                  id: face.side,
+                  name: face.name,
+                  typeLine: face.type || null,
+                  text: face.text || null,
+                  manaCost: face.manaCost || null,
+                  manaValue: numeric(face.manaValue)
+              }))
+              .sort((a, b) => compare(a.id, b.id));
     if (faces.some((face) => !face.id.trim()) || new Set(faces.map((face) => face.id)).size !== faces.length) {
         throw new TypeError("Ambiguous face identity");
     }
@@ -40,14 +54,14 @@ function cardInput(card: RawCard): CardInput {
         id: card.externalId?.startsWith("oracle:") ? card.externalId : `catalog:${card.id}`,
         catalogId: card.id,
         name: card.name,
-        layout: null,
+        layout: k?.layout ?? null,
         faces,
         types: set(m.types),
-        subtypes: null,
-        manaCost: m.manaCost || null,
-        manaValue: numeric(m.manaValue),
-        colorIdentity: set(m.colorIdentity),
-        legalities: m.legalities ? { ...m.legalities } : null,
+        subtypes: k?.subtypes ? [...k.subtypes] : null,
+        manaCost: k ? k.manaCost : m.manaCost || null,
+        manaValue: numeric(k ? k.cardManaValue : m.manaValue),
+        colorIdentity: set(k?.colorIdentity ?? m.colorIdentity),
+        legalities: k?.legalities ? { ...k.legalities } : m.legalities ? { ...m.legalities } : null,
         text
     };
     const completeness: CardInput["completeness"] = {};
@@ -55,10 +69,11 @@ function cardInput(card: RawCard): CardInput {
         completeness[key] =
             value === null || (key === "faces" && faces.length === 0)
                 ? "unknown"
-                : Array.isArray(value) && value.length === 0
+                : value === "" || (Array.isArray(value) && value.length === 0)
                   ? "known_empty"
                   : "present";
     }
+    if (k) completeness.text = k.textState;
     return { ...mapped, completeness };
 }
 
@@ -91,39 +106,6 @@ export function normalizeDeck(source: DeckSource): DeckInput {
         declaredArchetype: source.declaredArchetype?.trim() || null,
         declaredObjective: source.declaredObjective?.trim() || null
     };
-}
-
-/** Sorted object keys, preserved ordered arrays; rejects lossy/non-JSON values. */
-export function canonicalJson(value: unknown): string {
-    const ancestors = new Set<object>();
-    function visit(item: unknown): Json {
-        if (item === null || typeof item === "string" || typeof item === "boolean") return item;
-        if (typeof item === "number" && Number.isFinite(item)) return item;
-        if (typeof item !== "object" || item === null || ancestors.has(item))
-            throw new TypeError("Expected acyclic JSON");
-        if (
-            !Array.isArray(item) &&
-            Object.getPrototypeOf(item) !== Object.prototype &&
-            Object.getPrototypeOf(item) !== null
-        ) {
-            throw new TypeError("Expected plain JSON object");
-        }
-        if (Object.getOwnPropertySymbols(item).length) throw new TypeError("Symbol keys are not JSON");
-        ancestors.add(item);
-        let result: Json;
-        if (Array.isArray(item)) {
-            result = Array.from(item, visit);
-        } else {
-            result = Object.fromEntries(
-                Object.keys(item)
-                    .sort(compare)
-                    .map((key) => [key, visit((item as Record<string, unknown>)[key])])
-            );
-        }
-        ancestors.delete(item);
-        return result;
-    }
-    return JSON.stringify(visit(value));
 }
 
 /** Node-only adapter utility; the future core does not import node:crypto. */

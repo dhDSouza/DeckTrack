@@ -2,6 +2,7 @@ const { writeFile, rename, mkdir } = require("node:fs/promises");
 const { resolve } = require("node:path");
 const { gunzipSync } = require("node:zlib");
 const { buildCards } = require("./catalog-data.cjs");
+const { createHash } = require("node:crypto");
 
 const source = "https://mtgjson.com/api/v5/AtomicCards.json.gz";
 
@@ -22,7 +23,14 @@ async function main() {
         throw new Error("Formato inesperado do MTGJSON.");
     }
 
-    const cards = buildCards(data.data);
+    const cards = buildCards(data.data, {
+        source: "mtgjson",
+        url: source,
+        version: data.meta.version || data.meta.date,
+        sha256: createHash("sha256").update(raw).digest("hex"),
+        parserVersion: "1.0.0",
+        effectiveDate: data.meta.date
+    });
 
     if (cards.length < 20000) {
         throw new Error("Catálogo incompleto; o arquivo anterior foi preservado.");

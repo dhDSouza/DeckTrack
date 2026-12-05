@@ -1,6 +1,9 @@
 # DTRS — Roadmap com gates
 
-Todas as fases após 0 dependem de solicitação explícita. Nenhuma foi iniciada.
+Todas as fases dependem de solicitação explícita. Fase 1 autorizada e entregue
+com infraestrutura offline e fixtures, sem carga nova de bases reais. A Fase 2
+continua condicionada à revisão e nova solicitação. O relatório detalhado e as
+pendências das fontes ficam no repositório privado, docs/PHASE-1-REPORT.md.
 Foundation concluída para revisão humana no repositório irmão `../dtrs-core`,
 autorizado pelo titular. Contratos públicos e comportamento legado preservados.
 O Master Prompt v2.0 fornecido pelo titular é a referência funcional; esta lista
